@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { hashPassword } from "./auth";
@@ -7,9 +8,35 @@ import {
   UP_CATEGORIES,
   UP_DISTRICTS,
 } from "./up-data";
+import initialSnapshot from "./up-initial-articles.json";
 
-const DB_DIR = path.join(process.cwd(), "data");
-const DB_PATH = process.env.DATABASE_PATH || path.join(DB_DIR, "s4liveindia.db");
+function resolveDbPath(): string {
+  if (process.env.DATABASE_PATH) return process.env.DATABASE_PATH;
+  const localDir = path.join(process.cwd(), "data");
+  const localDb = path.join(localDir, "s4liveindia.db");
+
+  if (!process.env.VERCEL) {
+    try {
+      fs.mkdirSync(localDir, { recursive: true });
+      fs.accessSync(localDir, fs.constants.W_OK);
+      return localDb;
+    } catch {
+      // Read-only filesystem fallback to tmpdir
+    }
+  }
+
+  const tmpDb = path.join(os.tmpdir(), "s4liveindia.db");
+  if (!fs.existsSync(tmpDb) && fs.existsSync(localDb)) {
+    try {
+      fs.copyFileSync(localDb, tmpDb);
+    } catch {
+      // Ignore copy failure and initialize fresh
+    }
+  }
+  return tmpDb;
+}
+
+const DB_PATH = resolveDbPath();
 
 declare global {
   var __s4liveDb: DatabaseSync | undefined;
@@ -19,7 +46,11 @@ declare global {
 function createConnection(): DatabaseSync {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const db = new DatabaseSync(DB_PATH);
-  db.exec("PRAGMA journal_mode = WAL;");
+  try {
+    db.exec("PRAGMA journal_mode = WAL;");
+  } catch {
+    // Fallback if WAL unsupported on tmp/virtual FS
+  }
   db.exec("PRAGMA foreign_keys = ON;");
   return db;
 }
@@ -185,6 +216,13 @@ function initializeSchemaAndSeed(db: DatabaseSync) {
       is_read INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS media_files (
+      filename TEXT PRIMARY KEY,
+      mime_type TEXT NOT NULL,
+      data BLOB NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Safe migrations for existing databases
@@ -213,6 +251,7 @@ function initializeSchemaAndSeed(db: DatabaseSync) {
   seedAndMigrateSettings(db);
   seedDiscoverySources(db);
   cleanupLegacyMpDemoContent(db);
+  seedInitialVerifiedSnapshot(db);
 }
 
 function seedAdminUser(db: DatabaseSync) {
@@ -380,4 +419,65 @@ function cleanupLegacyMpDemoContent(db: DatabaseSync) {
   // Remove old Madhya Pradesh demo records from initial prototype so UP portal has zero off-state/fake demo stories
   db.prepare("DELETE FROM articles WHERE is_demo = 1 AND slug LIKE '%-demo'").run();
   db.prepare("DELETE FROM breaking_news WHERE is_demo = 1 AND headline LIKE '%मध्य प्रदेश%'").run();
+}
+
+function seedInitialVerifiedSnapshot(db: DatabaseSync) {
+  const countRow = db.prepare("SELECT COUNT(*) as c FROM articles").get() as { c: number };
+  if (countRow.c > 0) return;
+
+  const catRows = db.prepare("SELECT id, slug FROM categories").all() as { id: number; slug: string }[];
+  const catBySlug = Object.fromEntries(catRows.map((c) => [c.slug, c.id]));
+
+  const distRows = db.prepare("SELECT id, slug FROM districts").all() as { id: number; slug: string }[];
+  const distBySlug = Object.fromEntries(distRows.map((d) => [d.slug, d.id]));
+
+  const insertArticle = db.prepare(`
+    INSERT OR IGNORE INTO articles (
+      slug, title, subtitle, content, featured_image, image_caption,
+      category_id, district_id, author_name, source_name, source_url,
+      original_published_at, verification_status, status, published_at,
+      is_featured, is_trending, tags, meta_title, meta_description,
+      is_demo, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, 0, ?, ?)
+  `);
+
+  const nowIso = new Date().toISOString();
+  for (const a of initialSnapshot.articles) {
+    const catId = catBySlug[a.category_slug] || catBySlug["up-samachar"] || 1;
+    const distId = a.district_slug ? distBySlug[a.district_slug] ?? null : null;
+    insertArticle.run(
+      a.slug,
+      a.title,
+      a.subtitle || "",
+      a.content,
+      a.featured_image || "/images/demo/default-news.svg",
+      a.image_caption || "",
+      catId,
+      distId,
+      a.author_name || "S4 Live Desk",
+      a.source_name || "",
+      a.source_url || "",
+      a.original_published_at || null,
+      a.verification_status || "confirmed",
+      a.published_at || nowIso,
+      a.is_featured || 0,
+      a.is_trending || 0,
+      a.tags || "",
+      a.meta_title || a.title,
+      a.meta_description || a.subtitle || "",
+      nowIso,
+      nowIso
+    );
+  }
+
+  const brCount = (db.prepare("SELECT COUNT(*) as c FROM breaking_news").get() as { c: number }).c;
+  if (brCount === 0 && Array.isArray(initialSnapshot.breaking)) {
+    const insertBreaking = db.prepare(
+      "INSERT INTO breaking_news (headline, article_slug, district_id, is_active, priority, is_demo) VALUES (?, ?, ?, 1, ?, 0)"
+    );
+    for (const b of initialSnapshot.breaking) {
+      const distId = b.district_slug ? distBySlug[b.district_slug] ?? null : null;
+      insertBreaking.run(b.headline, b.article_slug || "", distId, b.priority || 5);
+    }
+  }
 }

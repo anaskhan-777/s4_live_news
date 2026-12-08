@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+import { getDb } from "@/lib/db";
 
 const MIME_MAP: Record<string, string> = {
   ".png": "image/png",
@@ -28,16 +29,34 @@ export async function GET(
   }
 
   const filePath = path.join(process.cwd(), "public", "uploads", safeName);
-  if (!fs.existsSync(filePath)) {
-    return new NextResponse("Not found", { status: 404 });
+  if (fs.existsSync(filePath)) {
+    const buffer = fs.readFileSync(filePath);
+    return new NextResponse(buffer, {
+      status: 200,
+      headers: {
+        "Content-Type": contentType,
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    });
   }
 
-  const buffer = fs.readFileSync(filePath);
-  return new NextResponse(buffer, {
-    status: 200,
-    headers: {
-      "Content-Type": contentType,
-      "Cache-Control": "public, max-age=31536000, immutable",
-    },
-  });
+  try {
+    const db = getDb();
+    const row = db
+      .prepare("SELECT mime_type, data FROM media_files WHERE filename = ?")
+      .get(safeName) as { mime_type: string; data: Uint8Array } | undefined;
+    if (row) {
+      return new NextResponse(Buffer.from(row.data), {
+        status: 200,
+        headers: {
+          "Content-Type": row.mime_type || contentType,
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      });
+    }
+  } catch {
+    // ignore
+  }
+
+  return new NextResponse("Not found", { status: 404 });
 }

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { cookies } from "next/headers";
 
@@ -11,7 +12,7 @@ function getAuthSecret(): string {
     return process.env.AUTH_SECRET;
   }
 
-  const secretDir = path.join(process.cwd(), "data");
+  const secretDir = process.env.VERCEL ? os.tmpdir() : path.join(process.cwd(), "data");
   const secretFile = path.join(secretDir, ".auth_secret");
 
   try {
@@ -24,7 +25,10 @@ function getAuthSecret(): string {
     fs.writeFileSync(secretFile, generated, { encoding: "utf8", mode: 0o600 });
     return generated;
   } catch {
-    return crypto.createHash("sha256").update(process.cwd()).digest("hex");
+    return crypto
+      .createHash("sha256")
+      .update(process.env.ADMIN_PASSWORD || process.cwd())
+      .digest("hex");
   }
 }
 

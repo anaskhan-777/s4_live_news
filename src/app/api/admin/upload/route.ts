@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
+import { getDb } from "@/lib/db";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/jpeg": ".jpg",
@@ -41,14 +42,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const uploadDir = path.join(process.cwd(), "public", "uploads");
-    fs.mkdirSync(uploadDir, { recursive: true });
-
     const filename = `s4-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`;
-    const destPath = path.join(uploadDir, filename);
-
     const bytes = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(destPath, bytes);
+
+    // Store in SQLite media_files (works on read-only serverless filesystems like Vercel)
+    const db = getDb();
+    db.prepare("INSERT OR REPLACE INTO media_files (filename, mime_type, data) VALUES (?, ?, ?)").run(
+      filename,
+      file.type,
+      bytes
+    );
+
+    // Also write to public/uploads when disk is writable
+    if (!process.env.VERCEL) {
+      try {
+        const uploadDir = path.join(process.cwd(), "public", "uploads");
+        fs.mkdirSync(uploadDir, { recursive: true });
+        fs.writeFileSync(path.join(uploadDir, filename), bytes);
+      } catch {
+        // Ignore if read-only
+      }
+    }
 
     return NextResponse.json({
       ok: true,
