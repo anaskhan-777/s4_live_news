@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="INTERNATIONAL">
+  <defs>
+    <linearGradient id="g-int" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0C1B33"/><stop offset="100%" stop-color="#1B3B6F"/></linearGradient>
+    <pattern id="grid-int" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M 60 0 L 0 0 0 60" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/></pattern>
+  </defs>
+  <rect width="1200" height="675" fill="url(#g-int)"/><rect width="1200" height="675" fill="url(#grid-int)"/><rect x="0" y="0" width="14" height="675" fill="#E11D48"/>
+  <circle cx="1040" cy="140" r="220" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="2"/>
+  <rect x="76" y="72" width="230" height="44" rx="4" fill="#E11D48"/><text x="96" y="101" fill="#FFFFFF" font-family="system-ui,sans-serif" font-size="20" font-weight="800" letter-spacing="1.5">S4 LIVE INDIA</text>
+  <text x="76" y="295" fill="rgba(255,255,255,0.65)" font-family="system-ui,sans-serif" font-size="26" font-weight="700" letter-spacing="4">WORLD AFFAIRS</text>
+  <text x="76" y="380" fill="#FFFFFF" font-family="'Noto Sans Devanagari',system-ui,sans-serif" font-size="68" font-weight="800">दुनिया डेस्क</text>
+  <rect x="76" y="424" width="160" height="5" fill="#E11D48"/>
+  <text x="76" y="492" fill="rgba(255,255,255,0.78)" font-family="'Noto Sans Devanagari',system-ui,sans-serif" font-size="26" font-weight="500">निष्पक्ष, विश्वसनीय और जनहित की आवाज़ • डेमो प्रीव्यू चित्र</text>
+  <text x="76" y="608" fill="rgba(255,255,255,0.45)" font-family="system-ui,sans-serif" font-size="18" font-weight="600">@s4liveindia | आपकी खबर, आपकी आवाज़</text>
+</svg>
